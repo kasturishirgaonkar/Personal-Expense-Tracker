@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinanceFlow | Expense Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --income: #22c55e;
+            --expense: #ef4444;
+            --bg: #f3f4f6;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        h2 { margin-top: 0; color: #1f2937; }
+
+        /* Balance Display */
+        .balance-card {
+            grid-column: span 2;
+            text-align: center;
+            background: linear-gradient(135deg, var(--primary), #7c3aed);
+            color: white;
+        }
+
+        .stats { display: flex; justify-content: space-around; margin-top: 15px; }
+
+        /* Form Styling */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+            background: var(--primary);
+        }
+
+        /* List Styling */
+        .transaction-list {
+            list-style: none;
+            padding: 0;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid #f3f4f6;
+            align-items: center;
+        }
+
+        .item.income { border-left: 5px solid var(--income); }
+        .item.expense { border-left: 5px solid var(--expense); }
+
+        .actions button {
+            border: none;
+            background: none;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+
+        .chart-container { margin-top: 20px; }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+            .balance-card { grid-column: span 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card balance-card">
+        <h2>TOTAL BALANCE</h2>
+        <h1 id="balance">$0.00</h1>
+        <div class="stats">
+            <div>
+                <p>Income</p>
+                <h3 id="inc-display" style="color: #afffbd;">+$0.00</h3>
+            </div>
+            <div>
+                <p>Expenses</p>
+                <h3 id="exp-display" style="color: #ffb3b3;">-$0.00</h3>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Add Transaction</h2>
+        <div class="form-group">
+            <label>Description</label>
+            <input type="text" id="text" placeholder="e.g., Salary, Pizza...">
+        </div>
+        <div class="form-group">
+            <label>Amount (Negative for expense)</label>
+            <input type="number" id="amount" placeholder="-50 or 500">
+        </div>
+        <div class="form-group">
+            <label>Category</label>
+            <select id="category">
+                <option value="Food">Food</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Rent">Rent</option>
+                <option value="Salary">Salary</option>
+                <option value="Leisure">Leisure</option>
+            </select>
+        </div>
+        <button class="btn" onclick="addTransaction()">Add Transaction</button>
+        
+        <div class="chart-container">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>History</h2>
+            <select id="filter" onchange="render()" style="width: auto;">
+                <option value="All">All Categories</option>
+                <option value="Food">Food</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Rent">Rent</option>
+                <option value="Salary">Salary</option>
+                <option value="Leisure">Leisure</option>
+            </select>
+        </div>
+        <ul id="list" class="transaction-list"></ul>
+    </div>
+</div>
+
+<script>
+    let transactions = JSON.parse(localStorage.getItem('transactions')) || [];
+    let myChart;
+
+    function addTransaction() {
+        const text = document.getElementById('text');
+        const amount = document.getElementById('amount');
+        const category = document.getElementById('category');
+
+        if (text.value.trim() === '' || amount.value === '') return;
+
+        const transaction = {
+            id: Math.floor(Math.random() * 1000000),
+            text: text.value,
+            amount: +amount.value,
+            category: category.value
+        };
+
+        transactions.push(transaction);
+        text.value = '';
+        amount.value = '';
+        render();
+    }
+
+    function deleteTransaction(id) {
+        transactions = transactions.filter(t => t.id !== id);
+        render();
+    }
+
+    function editTransaction(id) {
+        const item = transactions.find(t => t.id === id);
+        const newAmount = prompt("Enter new amount:", item.amount);
+        if (newAmount !== null) {
+            item.amount = +newAmount;
+            render();
+        }
+    }
+
+    function render() {
+        const list = document.getElementById('list');
+        const balance = document.getElementById('balance');
+        const incDisplay = document.getElementById('inc-display');
+        const expDisplay = document.getElementById('exp-display');
+        const filterValue = document.getElementById('filter').value;
+
+        list.innerHTML = '';
+
+        const filtered = filterValue === 'All' ? transactions : transactions.filter(t => t.category === filterValue);
+
+        filtered.forEach(t => {
+            const sign = t.amount < 0 ? '-' : '+';
+            const li = document.createElement('li');
+            li.classList.add('item', t.amount < 0 ? 'expense' : 'income');
+            li.innerHTML = `
+                <span>${t.text} (${t.category})</span>
+                <span>${sign}$${Math.abs(t.amount)}</span>
+                <div class="actions">
+                    <button onclick="editTransaction(${t.id})">✎</button>
+                    <button onclick="deleteTransaction(${t.id})">❌</button>
+                </div>
+            `;
+            list.appendChild(li);
+        });
+
+        const total = transactions.reduce((acc, t) => acc + t.amount, 0).toFixed(2);
+        const income = transactions.filter(t => t.amount > 0).reduce((acc, t) => acc + t.amount, 0).toFixed(2);
+        const expense = (transactions.filter(t => t.amount < 0).reduce((acc, t) => acc + t.amount, 0) * -1).toFixed(2);
+
+        balance.innerText = `$${total}`;
+        incDisplay.innerText = `+$${income}`;
+        expDisplay.innerText = `-$${expense}`;
+
+        localStorage.setItem('transactions', JSON.stringify(transactions));
+        updateChart();
+    }
+
+    function updateChart() {
+        const categories = [...new Set(transactions.map(t => t.category))];
+        const data = categories.map(cat => {
+            return transactions
+                .filter(t => t.category === cat)
+                .reduce((acc, t) => acc + Math.abs(t.amount), 0);
+        });
+
+        const ctx = document.getElementById('myChart').getContext('2d');
+        
+        if (myChart) myChart.destroy();
+
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: categories,
+                datasets: [{
+                    data: data,
+                    backgroundColor: ['#4f46e5', '#22c55e', '#ef4444', '#f59e0b', '#06b6d4']
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+    }
+
+    render();
+</script>
+
+</body>
+</html>
